@@ -23,10 +23,19 @@ export const passbook = (rows) => h('table', { class: 'passbook owed' },
   h('tbody', {}, rows.map((t) => h('tr', {}, h('th', { scope: 'row' }, t.cur, h('small', {}, currencyName(t.cur))),
     [t.in, t.out].map((x) => h('td', { class: x ? null : 'zero' }, x ? digits(x, t.cur) : '–'))))));
 
-/** 欠我 HKD 150 / 我欠 JPY 300, a line for each currency. */
-export const nets = (rows) => h('span', { class: 'nets' }, rows.map((t) => (t.net === 0
-  ? h('span', { class: 'net' }, h('span', { class: 'way' }, '可抵銷'), money(t.in, t.cur))
-  : h('span', { class: `net ${t.net > 0 ? 'in' : 'out'}` }, h('span', { class: 'way' }, t.net > 0 ? '欠我' : '我欠'), money(Math.abs(t.net), t.cur)))));
+const net = (dir, text, amount, cur) => h('span', { class: `net ${dir}` }, h('span', { class: 'way' }, text), money(amount, cur));
+
+/** One friend’s balance, a line for each currency. Debts both ways are set against each other, and both are shown. */
+export const nets = (rows) => h('span', { class: 'nets' }, rows.map((t) => {
+  if (t.net === 0) return net('', '可抵銷', t.in, t.cur);
+  const both = t.in > 0 && t.out > 0;
+  return [net(t.net > 0 ? 'in' : 'out', `${both ? '相減後' : ''}${t.net > 0 ? '欠我' : '我欠'}`, Math.abs(t.net), t.cur),
+    both && h('small', { class: 'both' }, `欠我 ${digits(t.in, t.cur)} · 我欠 ${digits(t.out, t.cur)}`)];
+}));
+
+/** Debts with several friends, each way on its own line: what one friend owes can’t pay another. */
+export const debts = (rows) => h('span', { class: 'nets' }, rows.map((t) => [
+  t.in > 0 && net('in', '欠我', t.in, t.cur), t.out > 0 && net('out', '我欠', t.out, t.cur)]));
 
 export function entryRow(app, e) {
   const claims = claimsOfEntry(app.ledger, e.id);

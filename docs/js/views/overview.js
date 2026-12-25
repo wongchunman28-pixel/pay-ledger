@@ -22,6 +22,8 @@ export function overview(app) {
   const mine = open.filter((c) => c.dir === 'out');
   const friends = app.friends().map((p) => [p, totals(open.filter((c) => c.pid === p.id), app.favourites)]);
   const active = friends.filter(([, t]) => t.length);
+  // Before paying: the friend may owe the owner in the same currency.
+  const owesMe = (c) => open.some((x) => x.dir === 'in' && x.pid === c.pid && x.cur === c.cur);
   const clear = friends.filter(([, t]) => !t.length);
   // An archived friend with an open debt still has to be seen.
   for (const p of app.data.people.filter((x) => x.archived)) {
@@ -35,6 +37,7 @@ export function overview(app) {
     mine.length > 0 && section('我要還的', h('div', { class: 'panel list' }, mine.map((c) => h('div', { class: 'row todo' },
       h('a', { href: c.entry ? `#entry-${c.entry.id}` : `#settle-${c.settlement.id}` }, h('b', {}, c.title), h('small', {}, `${shortDay(c.date)} · 還給${nameOf(app, c.pid)}`)),
       money(c.remaining, c.cur),
-      h('button', { type: 'button', class: 'btn small', 'aria-label': `還款：${c.title}`, onclick: () => app.go(`pay-${c.pid}`, { dir: 'out', claims: [c.id] }) }, '還款'))))),
+      h('button', { type: 'button', class: 'btn small', 'aria-label': `還款：${c.title}`, onclick: () => app.go(`pay-${c.pid}`, { dir: 'out', claims: [c.id] }) }, '還款'),
+      owesMe(c) && h('a', { class: 'hint', href: `#offset-${c.pid}` }, `${nameOf(app, c.pid)}也欠你 ${c.cur}，可先互相抵銷`))))),
     clear.length > 0 && section('已清的朋友', panel(h('div', { class: 'chips wrap' }, clear.map(([p]) => h('a', { class: 'chip', href: `#person-${p.id}` }, p.name)))))));
 }

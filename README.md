@@ -11,7 +11,18 @@
 3. **從圖示開啟**才開始記賬。Safari 和安裝後的 App 各有自己的資料。
 4. 在「設定」備份，並存到「檔案」。刪除 App 會一併刪除賬目。
 
-自動測試使用 Chromium，不是 Safari，所以請在手機上確認一次：離線開啟、查詢匯率、備份和還原。
+## 測試
+
+每個 PR 都會在 GitHub 自動測試計算，並用 Chromium 和 WebKit（Safari 的引擎）走一遍整個 App：記賬、還款、備份、還原和離線重開。
+
+電腦上的 WebKit 不等於 iPhone 的 Safari。以下各項測不到，請在手機上確認：
+
+- 加入主畫面後從圖示開啟，瀏海和底部橫條沒有遮住內容。
+- 開啟飛行模式，完全關閉 App 再開啟，賬目仍在。
+- 按「備份」後出現分享選單，能存到「檔案」，再從「檔案」還原。
+- 輸入金額時出現數字鍵盤，鍵盤沒有遮住正在填寫的欄位。
+- 連線時能查到真實匯率（測試用的是固定匯率）。
+- 複製對賬文字，貼到 WhatsApp 或 LINE。
 
 ## 規則
 
@@ -40,7 +51,8 @@
 
 ```bash
 npm test                 # 計算
-npm run test:browser     # 整個 App（需要 Playwright）
+npm run test:browser     # 整個 App，Chromium（需要 Playwright）
+npm run test:webkit      # 整個 App，WebKit（先執行 npx playwright install webkit）
 node tests/server.cjs    # 在 http://127.0.0.1:8080/pay-ledger/ 試用
 ```
 

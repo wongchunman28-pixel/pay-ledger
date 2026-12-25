@@ -1,0 +1,38 @@
+# Runs every test on GitHub's machines, in Chromium and in WebKit, the engine Safari uses.
+name: Tests
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm test
+      - run: node scripts/stamp-sw.mjs --check
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: browser (${{ matrix.engine }})
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Run
+        run: |
+          set -o pipefail
+          node tests/browser.mjs ${{ matrix.engine }} 2>&1 | tee out.txt || {
+            # Shown on the pull request, where the log is a few taps away.
+            echo "::error::$(tail -c 3500 out.txt | sed -e 's/%/%25/g' -e 's/$/%0A/' | tr -d '\n')"
+            exit 1
+          }

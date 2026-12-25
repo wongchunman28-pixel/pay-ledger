@@ -1,0 +1,41 @@
+name: WebKit
+
+# The browser tests again, in the engine Safari uses. test.yml runs everything else.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webkit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1 # the same as in test.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Installed here only, so package.json stays free of dependencies.
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx --no-install playwright install --with-deps webkit
+      - name: Browser tests
+        run: |
+          set -o pipefail
+          npm run test:webkit 2>&1 | tee "$RUNNER_TEMP/out.txt" || {
+            # Shown on the pull request itself, without opening the log.
+            echo "::error::$(tail -c 3500 "$RUNNER_TEMP/out.txt" | sed -e 's/%/%25/g' -e 's/$/%0A/' | tr -d '\n')"
+            exit 1
+          }

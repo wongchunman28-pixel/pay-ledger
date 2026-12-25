@@ -1,37 +1,59 @@
-// Walks through the whole app at iPhone size: node tests/browser.mjs   (--shots also saves pictures)
-// Needs Playwright with Chromium. This is not Safari; see the README for what to check on a phone.
+// Walks through the whole app at iPhone size: node tests/browser.mjs [chromium|webkit]   (--shots also saves pictures)
+// Needs Playwright with that browser. Its WebKit is Safari's engine, not Safari on an iPhone; see the README for what to check there.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require('playwright');
+const playwright = require('playwright');
 const { serve } = require('./server.cjs');
 const SHOTS = process.argv.includes('--shots');
-const shots = fileURLToPath(new URL('./shots/', import.meta.url));
+const engine = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'chromium';
+if (!['chromium', 'webkit'].includes(engine)) { console.error(`Unknown browser: ${engine}. Use chromium or webkit.`); process.exit(2); }
+const shots = fileURLToPath(new URL(`./shots/${engine}/`, import.meta.url));
 if (SHOTS) mkdirSync(shots, { recursive: true });
-const phone = devices['iPhone 13'];
+const phone = playwright.devices['iPhone 13'];
+// WebKit only knows the permission to read; writing after a tap needs none.
+const permissions = engine === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'];
 const problems = [];
-const browser = await chromium.launch();
+const browser = await playwright[engine].launch();
+console.log(`${engine} ${browser.version()}`);
 // Real figures from the rate list of 25 December 2026.
 const RATES = { jpy: { hkd: 0.048395957, twd: 0.20364138, thb: 0.20986367 } };
 const NOW = new Date('2026-12-25T12:00:00+08:00');
 
 async function start(name, { rates = 'ok', now = NOW, overrides, ...options } = {}) {
   const site = await serve(0, overrides);
-  const context = await browser.newContext({ ...phone, locale: 'zh-HK', timezoneId: 'Asia/Hong_Kong', permissions: ['clipboard-read', 'clipboard-write'], ...options });
+  const context = await browser.newContext({ ...phone, locale: 'zh-HK', timezoneId: 'Asia/Hong_Kong', permissions, ...options });
   context.setDefaultTimeout(8000);
   const asked = [];
-  await context.route(/jsdelivr|currency-api/, (r) => {
-    const url = r.request().url();
+  const answer = (url) => { // null when there is no connection
     asked.push(url);
-    if (rates === 'offline') return r.abort();
+    if (rates === 'offline') return null;
     const base = /currencies\/(\w+)\.min\.json/.exec(url)[1];
     // Today's list isn't out yet, as in the early morning.
-    if (!url.includes('cdn.jsdelivr.net') || (rates === 'late' && url.includes('2026.12.25'))) return r.fulfill({ status: 404 });
-    return r.fulfill({ json: { date: rates === 'late' ? '2026-12-24' : '2026-12-25', [base]: RATES[base] }, headers: { 'access-control-allow-origin': '*' } });
+    if (!url.includes('cdn.jsdelivr.net') || (rates === 'late' && url.includes('2026.12.25'))) return { status: 404 };
+    return { status: 200, json: { date: rates === 'late' ? '2026-12-24' : '2026-12-25', [base]: RATES[base] } };
+  };
+  await context.route(/jsdelivr|currency-api/, (r) => {
+    const a = answer(r.request().url());
+    if (!a) return r.abort();
+    return a.json ? r.fulfill({ json: a.json, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: a.status });
   });
+  if (engine === 'webkit') {
+    // In WebKit, Playwright can't step in once the service worker controls the page: the request would reach the real server.
+    await context.exposeFunction('rateAnswer', answer);
+    await context.addInitScript(() => {
+      const real = window.fetch;
+      window.fetch = async (url, options) => {
+        if (!navigator.serviceWorker?.controller || !/jsdelivr|currency-api/.test(url)) return real(url, options);
+        const a = await window.rateAnswer(String(url));
+        if (!a) throw new TypeError('Load failed');
+        return new Response(a.json ? JSON.stringify(a.json) : '', { status: a.status });
+      };
+    });
+  }
   const page = await context.newPage();
   await page.clock.setFixedTime(now);
   page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
@@ -290,6 +312,12 @@ async function main() {
   await page.reload();
   await t.h1('代付簿');
   assert.equal(await t.text('main'), before);
+  const reopened = await context.newPage(); // as from the icon, with nothing left in memory
+  reopened.on('pageerror', (e) => problems.push(`reopened: ${e.message}`));
+  await reopened.goto(site.url);
+  await T(reopened).h1('代付簿');
+  assert.equal(await T(reopened).text('main'), before);
+  await reopened.close();
   await page.emulateMedia({ colorScheme: 'dark' });
   await t.shot('13-overview-dark');
   await t.go('entries', '賬目');
@@ -351,14 +379,42 @@ async function reminder() {
   site.close();
 }
 
-try {
-  await main();
-  await rates();
-  await reminder();
-  assert.deepEqual(problems, []);
-  console.log('Browser tests passed.');
-} catch (e) {
-  console.error(e, problems);
-  process.exitCode = 1;
-} finally { await browser.close(); }
-process.exit();
+/** An iPhone hands the backup to the share sheet. The sheet is stood in for here: no test browser has the real one. */
+async function sharing() {
+  const { site, page, context } = await start('sharing');
+  const t = T(page);
+  await page.evaluate(() => {
+    navigator.canShare = () => true;
+    navigator.share = async ({ files }) => {
+      if (!window.shared) { window.shared = []; throw new DOMException('closed', 'AbortError'); }
+      window.shared.push({ name: files[0].name, type: files[0].type, text: await files[0].text() });
+    };
+  });
+  await t.go('new', '新增賬目');
+  await page.locator('#f-total').fill('10');
+  await t.friend('分給誰', '阿明');
+  await t.b('儲存賬目').click();
+  await t.h1('代付款項');
+  await t.go('settings', '設定');
+  await t.b('備份').click(); // the sheet is closed without saving, so nothing counts as backed up
+  await page.waitForFunction(() => window.shared);
+  assert.match(await t.text('main'), /還沒有備份。/);
+  await t.b('備份').click();
+  await page.getByText('已製作備份').waitFor();
+  assert.match(await t.text('main'), /上次備份：/);
+  const [file, ...rest] = await page.evaluate(() => window.shared);
+  assert.equal(rest.length, 0);
+  assert.equal(file.name, 'pay-ledger-2026-12-25.json');
+  assert.equal(file.type, 'application/json');
+  assert.equal(JSON.parse(file.text).entries.length, 1);
+  await context.close();
+  site.close();
+}
+
+for (const test of [main, rates, reminder, sharing]) {
+  try { await test(); } catch (e) { problems.push(`${test.name}: ${e.stack}`); }
+}
+await browser.close();
+for (const p of problems) console.error(p);
+console.log(problems.length ? `Browser tests failed in ${engine}.` : `Browser tests passed in ${engine}.`);
+process.exit(problems.length ? 1 : 0);

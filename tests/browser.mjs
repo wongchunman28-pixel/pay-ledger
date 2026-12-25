@@ -28,15 +28,32 @@ async function start(name, { rates = 'ok', now = NOW, overrides, ...options } = 
   const context = await browser.newContext({ ...phone, locale: 'zh-HK', timezoneId: 'Asia/Hong_Kong', permissions, ...options });
   context.setDefaultTimeout(8000);
   const asked = [];
-  await context.route(/jsdelivr|currency-api/, (r) => {
-    const url = r.request().url();
+  const answer = (url) => { // null when there is no connection
     asked.push(url);
-    if (rates === 'offline') return r.abort();
+    if (rates === 'offline') return null;
     const base = /currencies\/(\w+)\.min\.json/.exec(url)[1];
     // Today's list isn't out yet, as in the early morning.
-    if (!url.includes('cdn.jsdelivr.net') || (rates === 'late' && url.includes('2026.12.25'))) return r.fulfill({ status: 404 });
-    return r.fulfill({ json: { date: rates === 'late' ? '2026-12-24' : '2026-12-25', [base]: RATES[base] }, headers: { 'access-control-allow-origin': '*' } });
+    if (!url.includes('cdn.jsdelivr.net') || (rates === 'late' && url.includes('2026.12.25'))) return { status: 404 };
+    return { status: 200, json: { date: rates === 'late' ? '2026-12-24' : '2026-12-25', [base]: RATES[base] } };
+  };
+  await context.route(/jsdelivr|currency-api/, (r) => {
+    const a = answer(r.request().url());
+    if (!a) return r.abort();
+    return a.json ? r.fulfill({ json: a.json, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: a.status });
   });
+  if (engine === 'webkit') {
+    // In WebKit, Playwright can't step in once the service worker controls the page: the request would reach the real server.
+    await context.exposeFunction('rateAnswer', answer);
+    await context.addInitScript(() => {
+      const real = window.fetch;
+      window.fetch = async (url, options) => {
+        if (!navigator.serviceWorker?.controller || !/jsdelivr|currency-api/.test(url)) return real(url, options);
+        const a = await window.rateAnswer(String(url));
+        if (!a) throw new TypeError('Load failed');
+        return new Response(a.json ? JSON.stringify(a.json) : '', { status: a.status });
+      };
+    });
+  }
   const page = await context.newPage();
   await page.clock.setFixedTime(now);
   page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));

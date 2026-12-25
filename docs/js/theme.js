@@ -8,7 +8,7 @@
   const apply = () => {
     const now = choice === 'light' || choice === 'dark' ? choice : system.matches ? 'dark' : 'light';
     root.dataset.theme = now;
-    document.querySelector('meta[name=theme-color]').content = now === 'dark' ? '#0d1513' : '#eef3f1';
+    document.querySelector('meta[name=theme-color]').content = now === 'dark' ? '#000000' : '#efeff4';
   };
   window.theme = {
     get choice() { return choice; },

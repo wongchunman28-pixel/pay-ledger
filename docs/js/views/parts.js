@@ -18,7 +18,7 @@ export const badge = (status) => h('span', { class: `status ${status}` }, icon(s
 export const nameOf = (app, who) => (who === ME ? '我' : isOther(who) ? `其他人 ${who.slice(6)}` : app.person(who)?.name ?? '？');
 
 /** The passbook: what is owed each way, one line per currency and never added together. */
-export const passbook = (rows) => h('table', { class: 'passbook' },
+export const passbook = (rows) => h('table', { class: 'passbook owed' },
   h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '貨幣'), h('th', { scope: 'col' }, '欠我'), h('th', { scope: 'col' }, '我欠'))),
   h('tbody', {}, rows.map((t) => h('tr', {}, h('th', { scope: 'row' }, t.cur, h('small', {}, currencyName(t.cur))),
     [t.in, t.out].map((x) => h('td', { class: x ? null : 'zero' }, x ? digits(x, t.cur) : '–'))))));

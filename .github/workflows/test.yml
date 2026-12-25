@@ -1,0 +1,39 @@
+name: Test
+
+# GitHub Pages publishes docs/ from main, so every merge goes live.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Unit tests
+        run: npm test
+      - name: docs/sw.js is up to date
+        run: node scripts/stamp-sw.mjs --check
+      # Installed here only, so package.json stays free of dependencies.
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Browser tests
+        run: npm run test:browser

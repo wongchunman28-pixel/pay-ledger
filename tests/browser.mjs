@@ -188,7 +188,7 @@ async function main() {
   await t.shot('04-overview');
 
   // Repay yen in Hong Kong dollars, a little short; the rest is let go.
-  await page.getByRole('link', { name: /^阿明/ }).click();
+  await page.locator('a.person', { hasText: '阿明' }).click();
   await t.h1('阿明');
   await t.shot('05-person');
   await t.b('記錄還款').click();
@@ -235,14 +235,19 @@ async function main() {
 
   // Set the coffee against the sushi, only after pressing the button.
   await t.go('overview', '代付簿');
-  await page.getByRole('link', { name: /^阿明/ }).click();
-  await page.getByRole('link', { name: '互相抵銷' }).click();
+  assert.match((await page.locator('a.person', { hasText: '阿明' }).innerText()).replace(/\s+/g, ' '), /相減後欠我 HKD 125\.00 欠我 165\.00 · 我欠 40\.00/);
+  await t.fits('overview');
+  await page.getByRole('link', { name: '阿明也欠你 HKD，可先互相抵銷' }).click();
   await t.h1('互相抵銷');
   assert.match(await t.text('main'), /抵銷後\s*阿明欠我 HKD 125\.00/);
   await t.fits('offset');
   await t.shot('09-offset');
   await t.b('抵銷 HKD 40.00').click();
   await page.getByText('已抵銷 HKD 40.00。').waitFor();
+  await t.h1('代付簿'); // back where the hint was, and the hint is gone
+  assert.equal(await page.getByText('可先互相抵銷').count(), 0);
+  await page.locator('a.person', { hasText: '阿明' }).click();
+  await t.h1('阿明');
   assert.match((await t.text('.passbook')).replace(/\s+/g, ' '), /TWD ?新台幣 – 300 HKD ?港幣 125\.00 –/);
 
   // The statement.
@@ -411,7 +416,31 @@ async function sharing() {
   site.close();
 }
 
-for (const test of [main, rates, reminder, sharing]) {
+/** In an event, what one friend owes is never set against what is owed to another. */
+async function twoFriends() {
+  const { site, page, context } = await start('twoFriends');
+  const t = T(page);
+  const entry = (id, payer, who) => ({ id, date: '2026-12-20', title: id, payer, cur: 'JPY', total: 1000, method: 'full', parts: [{ who }], common: 0, shares: [{ who, amount: 1000 }], charged: null, eventId: 'trip', note: '', createdAt: 1 });
+  const book = {
+    format: 'pay-ledger-backup', version: 1, favourites: ['JPY'], settlements: [],
+    people: [{ id: 'ming', name: '阿明' }, { id: 'mei', name: '小美' }], events: [{ id: 'trip', name: '東京' }],
+    entries: [entry('lunch', 'me', 'ming'), entry('taxi', 'mei', 'me')],
+  };
+  await t.go('settings', '設定');
+  await page.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
+  await page.getByText('已還原 2 筆賬').waitFor();
+  const owed = async (sel) => (await t.text(sel)).replace(/\s+/g, ' ');
+  await t.go('events', '活動');
+  assert.equal(await owed('.nets'), '欠我 JPY 1,000 我欠 JPY 1,000');
+  await t.go('event-trip', '東京');
+  assert.equal(await owed('.nets'), '欠我 JPY 1,000 我欠 JPY 1,000');
+  await t.go('overview', '代付簿');
+  assert.equal(await page.getByText('可先互相抵銷').count(), 0);
+  await context.close();
+  site.close();
+}
+
+for (const test of [main, rates, reminder, sharing, twoFriends]) {
   try { await test(); } catch (e) { problems.push(`${test.name}: ${e.stack}`); }
 }
 await browser.close();

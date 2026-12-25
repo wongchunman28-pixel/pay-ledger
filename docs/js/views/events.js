@@ -1,7 +1,7 @@
 import { h, confirmDialog } from '../dom.js';
 import { totals, claimsOfEntry, ME } from '../ledger.js';
 import { digits, currencyName } from '../money.js';
-import { head, backBar, section, entryRow, nets, askEvent, eventDays, missing } from './parts.js';
+import { head, backBar, section, entryRow, debts, askEvent, eventDays, missing } from './parts.js';
 
 const newest = (a, b) => (b.start ?? b.end ?? '9999').localeCompare(a.start ?? a.end ?? '9999') || a.name.localeCompare(b.name, 'zh-Hant');
 
@@ -12,7 +12,7 @@ export function events(app) {
     list.length ? h('div', { class: 'panel list' }, list.map((e) => {
       const mine = app.data.entries.filter((x) => x.eventId === e.id);
       const open = totals(mine.flatMap((x) => claimsOfEntry(app.ledger, x.id)), app.favourites);
-      return h('a', { class: 'row person', href: `#event-${e.id}` }, h('span', {}, h('b', {}, e.name), h('small', {}, [eventDays(e), `${mine.length} 筆賬`].filter(Boolean).join(' · '))), open.length ? nets(open) : mine.length > 0 && h('span', { class: 'fine' }, '已全部還清'));
+      return h('a', { class: 'row person', href: `#event-${e.id}` }, h('span', {}, h('b', {}, e.name), h('small', {}, [eventDays(e), `${mine.length} 筆賬`].filter(Boolean).join(' · '))), open.length ? debts(open) : mine.length > 0 && h('span', { class: 'fine' }, '已全部還清'));
     })) : h('p', { class: 'none' }, '把一次旅行或聚會的賬歸在一起，就能看到總額和未清的欠款。')));
 }
 
@@ -39,7 +39,7 @@ export function event(app, id) {
     list.length > 0 && h('div', { class: 'hero' }, h('table', { class: 'passbook' },
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '貨幣'), h('th', { scope: 'col' }, '總額'), h('th', { scope: 'col' }, '我的份額'))),
       h('tbody', {}, order.map((c) => h('tr', {}, h('th', { scope: 'row' }, c, h('small', {}, currencyName(c))), h('td', {}, digits(sums.get(c).total, c)), h('td', { class: sums.get(c).mine ? null : 'zero' }, digits(sums.get(c).mine, c))))))),
-    list.length > 0 && section('未清欠款', h('div', { class: 'panel' }, open.length ? nets(open) : '已全部還清。')),
+    list.length > 0 && section('未清欠款', h('div', { class: 'panel' }, open.length ? debts(open) : '已全部還清。')),
     h('div', { class: 'stack' }, h('button', { type: 'button', class: 'btn primary', onclick: () => app.go('new', { eventId: id }) }, '在這個活動記賬')),
     list.length > 0 && section('賬目', h('div', { class: 'panel list' }, list.map((x) => entryRow(app, x)))),
     h('button', { type: 'button', class: 'btn danger-text', onclick: remove }, '刪除活動')));

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://*.currency-api.pages.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>代付簿</title>
+<meta name="description" content="記錄朋友之間代付和分攤的款項，每種貨幣分開計算。資料只留在手機。">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="代付簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no,date=no,address=no">
+<meta name="theme-color" content="#eef3f1">
+<script src="js/theme.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main id="view" tabindex="-1"><p class="loading">正在開啟代付簿…</p></main>
+<nav id="tabs" aria-label="主選單" hidden>
+<div class="tabs"><a href="#overview">總覽</a><a href="#entries">賬目</a><a href="#events">活動</a></div>
+<a class="round" href="#new" aria-label="新增賬目"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

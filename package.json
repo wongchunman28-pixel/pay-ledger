@@ -1,0 +1,1 @@
+{"type":"module","private":true,"name":"pay-ledger","scripts":{"test":"node --test tests/unit.test.mjs","test:browser":"node tests/browser.mjs","stamp":"node scripts/stamp-sw.mjs"}}
